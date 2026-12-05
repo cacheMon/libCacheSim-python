@@ -591,6 +591,64 @@ void export_cache(py::module& m) {
       },
       "cache"_a, "reader"_a, "start_req"_a = 0, "max_req"_a = -1,
       py::call_guard<py::gil_scoped_release>());
+
+  /**
+   * @brief Process a synthetic trace (Uniform_n_m[_seed] or
+   * Zipf_n_m_alpha[_seed]) without materializing it. The native generator
+   * only produces object ids, so the fields SyntheticReader exposes are filled
+   * in here: ids shifted by start_obj_id, a fixed object size, clock times
+   * spread evenly over time_span, and OP_READ.
+   */
+  m.def(
+      "c_process_synthetic_trace",
+      [](cache_t& cache, const std::string& spec, int64_t obj_size,
+         int64_t start_obj_id, int64_t time_span, int64_t start_req = 0,
+         int64_t max_req = -1) {
+        reader_t* reader =
+            setup_reader(spec.c_str(), trace_type_e::SYNTHETIC_TRACE, NULL);
+        if (reader == nullptr) {
+          throw std::runtime_error("Failed to create synthetic reader for " +
+                                   spec);
+        }
+        int64_t n_total = get_num_of_req(reader);
+        int64_t pos = 0;
+        if (start_req > 0) {
+          skip_n_req(reader, start_req);
+          pos = std::min(start_req, n_total);
+        }
+
+        request_t* req = new_request();
+        int64_t n_req = 0, n_hit = 0;
+        int64_t bytes_req = 0, bytes_hit = 0;
+
+        while (read_one_req(reader, req) == 0 && req->valid) {
+          req->obj_id += start_obj_id;
+          req->obj_size = obj_size;
+          req->clock_time = pos * time_span / n_total;
+          req->op = OP_READ;
+          pos += 1;
+
+          n_req += 1;
+          bytes_req += req->obj_size;
+          if (cache.get(&cache, req)) {
+            n_hit += 1;
+            bytes_hit += req->obj_size;
+          }
+          if (max_req > 0 && n_req >= max_req) {
+            break;
+          }
+        }
+
+        free_request(req);
+        close_reader(reader);
+        double obj_miss_ratio = n_req > 0 ? 1.0 - (double)n_hit / n_req : 0.0;
+        double byte_miss_ratio =
+            bytes_req > 0 ? 1.0 - (double)bytes_hit / bytes_req : 0.0;
+        return std::make_tuple(obj_miss_ratio, byte_miss_ratio);
+      },
+      "cache"_a, "spec"_a, "obj_size"_a, "start_obj_id"_a, "time_span"_a,
+      "start_req"_a = 0, "max_req"_a = -1,
+      py::call_guard<py::gil_scoped_release>());
 }
 
 }  // namespace libcachesim

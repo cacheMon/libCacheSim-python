@@ -119,6 +119,63 @@ class TestSyntheticReader:
         with pytest.raises(ValueError):
             SyntheticReader(num_of_req=100, alpha=-1.0)  # Invalid alpha
 
+        with pytest.raises(ValueError):
+            SyntheticReader(num_of_req=100, seed=-1)  # Invalid seed
+
+        with pytest.raises(ValueError):
+            SyntheticReader(num_of_req=100, num_objects=2**31)  # Too many objects
+
+    def test_seed_reproducibility(self):
+        """The same seed gives the same trace, and clone() replays it"""
+        import numpy as np
+
+        a = SyntheticReader(num_of_req=1000, num_objects=100, seed=9)
+        b = SyntheticReader(num_of_req=1000, num_objects=100, seed=9)
+        assert np.array_equal(a.obj_ids, b.obj_ids)
+        assert np.array_equal(a.obj_ids, a.clone().obj_ids)
+
+        # without a seed, np.random.seed() still makes the trace repeatable
+        np.random.seed(5)
+        c = SyntheticReader(num_of_req=1000, num_objects=100)
+        np.random.seed(5)
+        d = SyntheticReader(num_of_req=1000, num_objects=100)
+        assert np.array_equal(c.obj_ids, d.obj_ids)
+        assert np.array_equal(c.obj_ids, c.clone().obj_ids)
+
+    def test_request_fields(self):
+        """Native ids are shifted by start_obj_id and the other fields filled in"""
+        reader = SyntheticReader(
+            num_of_req=10, num_objects=5, obj_size=100, start_obj_id=1000, time_span=100, seed=3
+        )
+        reqs = list(reader)
+        assert all(1000 <= req.obj_id < 1005 for req in reqs)
+        assert all(req.obj_size == 100 for req in reqs)
+        assert [req.clock_time for req in reqs] == list(range(0, 100, 10))
+
+    @pytest.mark.parametrize("dist", ["zipf", "uniform"])
+    def test_process_trace_matches_iteration(self, dist):
+        """process_trace (generated in C) sees exactly the requests that iteration yields"""
+        from libcachesim import LRU
+
+        reader = SyntheticReader(
+            num_of_req=20000, num_objects=2000, obj_size=10, start_obj_id=7, alpha=0.9, dist=dist, seed=3
+        )
+        expected = LRU(2000)
+        n_hit = sum(expected.get(req) for req in reader)
+        miss_ratio, _ = LRU(2000).process_trace(reader)
+        assert miss_ratio == 1 - n_hit / 20000
+
+    def test_process_trace_start_req(self):
+        """process_trace honors start_req and max_req for a SyntheticReader"""
+        from libcachesim import LRU
+
+        reader = SyntheticReader(num_of_req=20000, num_objects=2000, obj_size=10, seed=3)
+        reqs = list(reader)[1234:1234 + 5000]
+        expected = LRU(2000)
+        n_hit = sum(expected.get(req) for req in reqs)
+        miss_ratio, _ = LRU(2000).process_trace(reader, start_req=1234, max_req=5000)
+        assert miss_ratio == 1 - n_hit / 5000
+
 
 class TestTraceReader:
     """Test TraceReader functionality"""
@@ -438,3 +495,65 @@ class TestReaderCompatibility:
 
         finally:
             os.unlink(temp_file)
+
+
+class TestPySyntheticReader:
+    """The original numpy SyntheticReader, kept for reproducing earlier traces"""
+
+    def test_reproduces_earlier_traces(self):
+        """Same seed, same trace as SyntheticReader produced before the native generator"""
+        from libcachesim import LRU, PySyntheticReader
+
+        zipf = PySyntheticReader(num_of_req=12, num_objects=100, alpha=0.9, seed=42)
+        assert list(zipf.obj_ids) == [4, 81, 31, 16, 1, 1, 0, 57, 16, 28, 0, 88]
+        uniform = PySyntheticReader(num_of_req=12, num_objects=100, dist="uniform", seed=42, start_obj_id=5)
+        assert list(uniform.obj_ids) == [56, 97, 19, 76, 65, 25, 87, 91, 79, 79, 92, 104]
+        reader = PySyntheticReader(num_of_req=20000, num_objects=1000, obj_size=1, alpha=0.9, seed=7)
+        assert LRU(100).process_trace(reader)[0] == pytest.approx(0.5226)
+
+    def test_clone_and_type(self):
+        from libcachesim import PySyntheticReader
+
+        reader = PySyntheticReader(num_of_req=100, seed=1)
+        assert type(reader.clone()) is PySyntheticReader
+        assert not isinstance(reader, SyntheticReader)
+        assert isinstance(SyntheticReader(num_of_req=100, seed=1), PySyntheticReader)
+
+    def test_python_loop_start_req(self):
+        """The Python process_trace loop honors start_req (iterating used to reset the reader)"""
+        from libcachesim import LRU, PySyntheticReader
+
+        reader = PySyntheticReader(num_of_req=20000, num_objects=2000, obj_size=10, seed=3)
+        reqs = list(reader)[1234:1234 + 5000]
+        expected = LRU(2000)
+        n_hit = sum(expected.get(req) for req in reqs)
+        miss_ratio, _ = LRU(2000).process_trace(reader, start_req=1234, max_req=5000)
+        assert miss_ratio == 1 - n_hit / 5000
+
+
+class TestSyntheticReaderFallback:
+    """SyntheticReader keeps working when the native generator is unavailable or fails"""
+
+    def test_missing_native_binding(self, monkeypatch):
+        from libcachesim import LRU, PySyntheticReader, cache, synthetic_reader
+
+        monkeypatch.setattr(synthetic_reader, "c_synthetic_obj_ids", None)
+        monkeypatch.setattr(cache, "c_process_synthetic_trace", None)
+        # the numpy readers draw ids lazily from the global RNG they seed, so
+        # materialize each one before constructing the next
+        fallback_ids = list(SyntheticReader(num_of_req=12, num_objects=100, alpha=0.9, seed=42).obj_ids)
+        assert fallback_ids == list(PySyntheticReader(num_of_req=12, num_objects=100, alpha=0.9, seed=42).obj_ids)
+        reader = SyntheticReader(num_of_req=12, num_objects=100, alpha=0.9, seed=42)
+        miss_ratio, _ = LRU(10).process_trace(reader)
+        assert 0.0 <= miss_ratio <= 1.0
+
+    def test_native_failure_at_runtime(self, monkeypatch):
+        from libcachesim import LRU, cache
+
+        def fail(*args, **kwargs):
+            raise RuntimeError("boom")
+
+        reader = SyntheticReader(num_of_req=5000, num_objects=500, obj_size=10, seed=3)
+        expected = LRU(500).process_trace(reader)
+        monkeypatch.setattr(cache, "c_process_synthetic_trace", fail)
+        assert LRU(500).process_trace(reader) == expected

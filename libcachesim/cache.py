@@ -45,6 +45,13 @@ from .libcachesim_python import (
     c_process_trace,
 )
 
+# The native synthetic trace loop needs an extension built against libCacheSim
+# with synthetic trace support; SyntheticReader falls back to the Python loop
+try:
+    from .libcachesim_python import c_process_synthetic_trace
+except ImportError:
+    c_process_synthetic_trace = None
+
 # S4FIFO is only compiled in when the package is built with ENABLE_S4FIFO (on by default)
 try:
     from .libcachesim_python import S4FIFO_init
@@ -108,6 +115,16 @@ class CacheBase(ABC):
 
     def process_trace(self, reader: ReaderProtocol, start_req: int = 0, max_req: int = -1) -> tuple[float, float]:
         """Process trace with this cache and return miss ratios"""
+        if getattr(reader, "_synthetic_spec", None) and c_process_synthetic_trace is not None:
+            # SyntheticReader: generate and simulate in C without materializing the trace
+            try:
+                return c_process_synthetic_trace(
+                    self._cache, reader._synthetic_spec, reader.obj_size, reader.start_obj_id, reader.time_span,
+                    start_req, max_req,
+                )
+            except RuntimeError as e:
+                # raised before any request reaches the cache, so the Python loop starts clean
+                logger.warning("native synthetic trace failed (%s), falling back to the Python loop", e)
         if hasattr(reader, "c_reader") and reader.c_reader:
             # C++ reader with _reader attribute
             if hasattr(reader, "_reader"):
@@ -131,7 +148,10 @@ class CacheBase(ABC):
         bytes_req = 0
         bytes_hit = 0
 
-        for req in reader:
+        # read_one_req rather than iterating: __iter__ resets the reader, which
+        # would undo the skip above
+        while True:
+            req = reader.read_one_req()
             if not req.valid:
                 break
 
