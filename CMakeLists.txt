@@ -33,7 +33,7 @@ set(BASE_CXX_FLAGS "-fPIC -fno-strict-overflow -fno-strict-aliasing")
 
 # Compiler-specific flags.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    set(COMPILER_SPECIFIC_C_FLAGS "-Wno-array-bounds -Wno-type-limits")
+    set(COMPILER_SPECIFIC_C_FLAGS "-Wno-array-bounds")
     set(COMPILER_SPECIFIC_CXX_FLAGS "-Wno-cast-user-defined ${COMPILER_SPECIFIC_C_FLAGS}")
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     # GLCache/segment.c stores INT64_MAX into a double field; AppleClang 21 flags the
