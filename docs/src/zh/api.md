@@ -282,6 +282,10 @@ SyntheticReader(
 !!! note
     `process_trace` 完全在 C 中生成并模拟 trace，不会把它 materialize 到内存中，因此能以原生速度运行。迭代、索引和 `obj_ids` 会一次性把对象 id materialize 为一个 numpy 数组。`SyntheticReader` 不是 `c_reader`，因此 `TraceAnalyzer` 会拒绝它。
 
+### `PySyntheticReader`
+
+原先纯 Python（numpy）实现的 `SyntheticReader`，参数相同。可用它复现旧版本生成的 trace：在给定 `seed` 下，它产生的 trace 与 `SyntheticReader` 改用原生生成器之前完全一致。`process_trace` 会通过 Python 循环运行它，因此速度慢得多。若原生生成器不可用，`SyntheticReader` 也会回退到它，并输出一条警告。
+
 ### Trace 生成器
 
 ```python

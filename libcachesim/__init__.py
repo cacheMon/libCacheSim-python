@@ -73,7 +73,7 @@ from .admissioner import (
 
 from .trace_reader import TraceReader
 from .trace_analyzer import TraceAnalyzer
-from .synthetic_reader import SyntheticReader, create_zipf_requests, create_uniform_requests
+from .synthetic_reader import SyntheticReader, PySyntheticReader, create_zipf_requests, create_uniform_requests
 from .util import Util
 
 __all__ = [
@@ -143,6 +143,7 @@ __all__ = [
     "TraceReader",
     "TraceAnalyzer",
     "SyntheticReader",
+    "PySyntheticReader",
     # Trace generators
     "create_zipf_requests",
     "create_uniform_requests",

@@ -351,7 +351,7 @@ class TraceReader(ReaderProtocol):
         reader_init_params: ReaderInitParam | None = None,
     ): ...
 
-class SyntheticReader(ReaderProtocol):
+class PySyntheticReader(ReaderProtocol):
     c_reader: bool
     def __init__(
         self,
@@ -364,6 +364,8 @@ class SyntheticReader(ReaderProtocol):
         dist: str = "zipf",
         num_objects: int | None = None,
     ): ...
+
+class SyntheticReader(PySyntheticReader): ...
 
 # Trace generators
 def create_zipf_requests(
