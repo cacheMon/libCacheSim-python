@@ -159,6 +159,35 @@ for req in reader:
 - `ghost_size_ratio: float` —— ghost 队列大小占缓存的比例（默认：`0.9`）
 - `move_to_main_threshold: int` —— 对象在小队列中被访问多少次后晋升到主队列（默认：`2`）
 
+### S4FIFO
+**S4-FIFO** 在 S3-FIFO 的基础上增加了两个可调参数，用于按负载调整其晋升策略；同时提供一个可选的学习型控制平面（"Learning-Augmented Heuristics"，OSDI 2026），它先观察 trace 的开头部分，再用内置模型选出这些参数。当 `auto_tune=False` 且两个新增参数取默认值时，其行为与 S3-FIFO 完全一致。
+
+- `small_size_ratio: float` —— 分配给小队列的缓存比例（默认：`0.1`）
+- `ghost_size_ratio: float` —— ghost 队列大小占缓存的比例（默认：`0.9`）
+- `move_to_main_threshold: int` —— 对象在小队列中被访问多少次后晋升到主队列（默认：`2`）
+- `ghost_to_main_threshold: int` —— 为 `0` 时，在 ghost 队列中命中的对象直接晋升到主队列（与 S3-FIFO 相同）；为正数时则重新准入小队列（默认：`0`）
+- `small_skip_ratio: float` —— 对小队列中最近插入的这一比例对象的重复访问不计入晋升，用于过滤扫描等短时间内的重复访问（默认：`0.0`）
+- `auto_tune: bool` —— 观察负载后由内置模型选择参数（默认：`True`）
+- `feature_collect_reqs: int | float` —— 调参前观察的请求数，可以是绝对数量（`>= 1`）或 trace 的比例（`0 < v < 1`）（默认：`0.2`）
+- `prediction_interval: int` —— 每隔多少个请求重新调参一次；`0` 表示只调一次（默认：`0`）
+
+`feature_collect_reqs` 取比例时需要知道 trace 长度，因此构造缓存时请传入 `reader`；否则 S4-FIFO 会退化为观察 10000 个请求，并输出一条警告。
+
+```python
+import libcachesim as lcs
+
+reader = lcs.SyntheticReader(num_of_req=200_000, num_objects=20_000, obj_size=1, alpha=0.9, dist="zipf", seed=7)
+
+# 学习型：观察 trace 前 20% 的请求，然后应用模型给出的配置
+cache = lcs.S4FIFO(cache_size=2_000, reader=reader)
+print(cache.process_trace(reader))
+
+# 静态：手动设置参数
+reader.reset()
+cache = lcs.S4FIFO(cache_size=2_000, auto_tune=False, ghost_to_main_threshold=1, small_skip_ratio=0.25)
+print(cache.process_trace(reader))
+```
+
 ### Sieve
 **Sieve** 在一个 FIFO 队列上移动指针，淘汰第一个 visited 位未被置位的对象，同时清除途经对象的该位。它在保持 FIFO 简洁性的同时达到接近 LRU 的缺失率，且命中时不做任何晋升操作。
 

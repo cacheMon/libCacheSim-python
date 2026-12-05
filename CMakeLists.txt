@@ -15,6 +15,8 @@ message(STATUS "CMAKE_BUILD_TYPE: ${CMAKE_BUILD_TYPE}")
 option(ENABLE_GLCACHE "Enable group-learned cache" OFF)
 option(ENABLE_LRB "Enable LRB" OFF)
 option(ENABLE_3L_CACHE "Enable 3LCache" OFF)
+# S4FIFO is plain C with a compiled-in model and no extra dependencies, so it is on by default
+option(ENABLE_S4FIFO "Enable S4FIFO" ON)
 
 # C++ standard
 set(CMAKE_CXX_STANDARD 17)
@@ -106,6 +108,7 @@ function(build_libcachesim)
             -DENABLE_LRB=${ENABLE_LRB} 
             -DENABLE_GLCACHE=${ENABLE_GLCACHE} 
             -DENABLE_3L_CACHE=${ENABLE_3L_CACHE} 
+            -DENABLE_S4FIFO=${ENABLE_S4FIFO} 
             -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} 
             ${CMAKE_ARGS}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
@@ -195,6 +198,10 @@ if(ENABLE_GLCACHE)
     list(APPEND optional_libs xgboost::xgboost)
     add_compile_definitions(ENABLE_GLCACHE=1)
     message(STATUS "XGBOOST_INCLUDE_DIR: ${XGBOOST_INCLUDE_DIR}")
+endif()
+
+if(ENABLE_S4FIFO)
+    add_compile_definitions(ENABLE_S4FIFO=1)
 endif()
 
 # LightGBM for LRB and 3L_CACHE

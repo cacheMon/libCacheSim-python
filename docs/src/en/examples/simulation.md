@@ -166,6 +166,35 @@ The following cache classes all inherit from `CacheBase` and share a common inte
 - `ghost_size_ratio: float` - Size of the ghost queue as a fraction of the cache (default: `0.9`)
 - `move_to_main_threshold: int` - Number of accesses in the small queue before an object is promoted to the main queue (default: `2`)
 
+### S4FIFO
+**S4-FIFO** is S3-FIFO with two extra knobs that tune its promotion policies per workload, plus an optional learned control plane ("Learning-Augmented Heuristics", OSDI 2026) that observes the start of the trace and picks the knobs with a compiled-in model. With `auto_tune=False` and the two extra knobs at their defaults it behaves exactly like S3-FIFO.
+
+- `small_size_ratio: float` - Fraction of the cache given to the small queue (default: `0.1`)
+- `ghost_size_ratio: float` - Size of the ghost queue as a fraction of the cache (default: `0.9`)
+- `move_to_main_threshold: int` - Number of accesses in the small queue before an object is promoted to the main queue (default: `2`)
+- `ghost_to_main_threshold: int` - `0` promotes an object hit in the ghost queue straight to the main queue, as S3-FIFO does; a positive value re-admits it to the small queue instead (default: `0`)
+- `small_skip_ratio: float` - Re-requests to objects among this most recent fraction of the small queue's inserts do not count towards promotion, which filters out quick re-requests such as scans (default: `0.0`)
+- `auto_tune: bool` - Let the compiled-in model choose the knobs after observing the workload (default: `True`)
+- `feature_collect_reqs: int | float` - Requests to observe before tuning, as an absolute count (`>= 1`) or a fraction of the trace (`0 < v < 1`) (default: `0.2`)
+- `prediction_interval: int` - Re-tune every this many requests; `0` tunes once (default: `0`)
+
+A fractional `feature_collect_reqs` needs the trace length, so pass the `reader` when constructing the cache; without one, S4-FIFO falls back to observing 10000 requests and logs a warning.
+
+```python
+import libcachesim as lcs
+
+reader = lcs.SyntheticReader(num_of_req=200_000, num_objects=20_000, obj_size=1, alpha=0.9, dist="zipf", seed=7)
+
+# Learned: observe the first 20% of the trace, then apply the model's configuration
+cache = lcs.S4FIFO(cache_size=2_000, reader=reader)
+print(cache.process_trace(reader))
+
+# Static: set the knobs by hand
+reader.reset()
+cache = lcs.S4FIFO(cache_size=2_000, auto_tune=False, ghost_to_main_threshold=1, small_skip_ratio=0.25)
+print(cache.process_trace(reader))
+```
+
 ### Sieve
 **Sieve** sweeps a hand over a FIFO queue and evicts the first object whose visited bit is unset, clearing the bits it passes. It achieves LRU-like miss ratios while keeping FIFO's simplicity, with no promotion on hit.
 

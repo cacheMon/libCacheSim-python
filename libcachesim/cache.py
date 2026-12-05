@@ -45,6 +45,12 @@ from .libcachesim_python import (
     c_process_trace,
 )
 
+# S4FIFO is only compiled in when the package is built with ENABLE_S4FIFO (on by default)
+try:
+    from .libcachesim_python import S4FIFO_init
+except ImportError:
+    S4FIFO_init = None
+
 from .admissioner import AdmissionerBase
 from .protocols import ReaderProtocol
 
@@ -392,6 +398,65 @@ class S3FIFO(CacheBase):
         cache_specific_params = f"small-size-ratio={small_size_ratio}, ghost-size-ratio={ghost_size_ratio}, move-to-main-threshold={move_to_main_threshold}"
         super().__init__(
             _cache=S3FIFO_init(_create_common_params(cache_size, default_ttl, hashpower, consider_obj_metadata, reader), cache_specific_params),
+            admissioner=admissioner
+        )
+
+
+class S4FIFO(CacheBase):
+    """S4-FIFO cache algorithm
+
+    S3-FIFO with two extra knobs, plus an optional learned control plane that
+    tunes them per workload ("Learning-Augmented Heuristics", OSDI 2026). With
+    auto_tune=False and the two extra knobs at their defaults it behaves
+    exactly like S3FIFO.
+
+    Special parameters:
+    small_size_ratio: ratio of small cache size to total cache size (default: 0.1)
+    ghost_size_ratio: ratio of ghost cache size to total cache size (default: 0.9)
+    move_to_main_threshold: hits needed to promote from the small to the main FIFO (default: 2)
+    ghost_to_main_threshold: 0 promotes a ghost hit straight to main as S3-FIFO does;
+        a positive value re-admits it to the small FIFO instead (default: 0)
+    small_skip_ratio: fraction of the small FIFO's most recent inserts whose
+        re-requests do not count towards promotion (default: 0.0)
+    auto_tune: let the compiled-in model pick the knobs after observing the
+        workload (default: True)
+    feature_collect_reqs: requests to observe before tuning, either an absolute
+        count (>= 1) or a fraction of the trace (0 < v < 1). A fraction needs the
+        trace length, which is taken from ``reader``; without a reader it falls
+        back to 10000 requests (default: 0.2)
+    prediction_interval: re-tune every this many requests, 0 tunes once (default: 0)
+    """
+
+    def __init__(
+        self,
+        cache_size: int | float,
+        default_ttl: int = 86400 * 300,
+        hashpower: int = 24,
+        consider_obj_metadata: bool = False,
+        small_size_ratio: float = 0.1,
+        ghost_size_ratio: float = 0.9,
+        move_to_main_threshold: int = 2,
+        ghost_to_main_threshold: int = 0,
+        small_skip_ratio: float = 0.0,
+        auto_tune: bool = True,
+        feature_collect_reqs: int | float = 0.2,
+        prediction_interval: int = 0,
+        admissioner: AdmissionerBase = None,
+        reader: ReaderProtocol = None,
+    ):
+        if S4FIFO_init is None:
+            raise RuntimeError("S4FIFO is not available: libcachesim was built with ENABLE_S4FIFO=OFF")
+        common_params = _create_common_params(cache_size, default_ttl, hashpower, consider_obj_metadata, reader)
+        if reader is not None:
+            common_params.n_total_req = reader.get_num_of_req()
+        cache_specific_params = (
+            f"small-size-ratio={small_size_ratio}, ghost-size-ratio={ghost_size_ratio}, "
+            f"move-to-main-threshold={move_to_main_threshold}, ghost-to-main-threshold={ghost_to_main_threshold}, "
+            f"small-skip-ratio={small_skip_ratio}, auto-tune={int(auto_tune)}, "
+            f"feature-collect-reqs={feature_collect_reqs}, prediction-interval={prediction_interval}"
+        )
+        super().__init__(
+            _cache=S4FIFO_init(common_params, cache_specific_params),
             admissioner=admissioner
         )
 
