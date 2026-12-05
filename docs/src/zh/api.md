@@ -275,10 +275,12 @@ SyntheticReader(
 )
 ```
 
-`dist` 取 `"zipf"` 或 `"uniform"`；`alpha` 仅对 Zipf 生效。`num_objects` 默认等于 `num_of_req`。参数非法时抛出 `ValueError`。
+`dist` 取 `"zipf"` 或 `"uniform"`；`alpha` 仅对 Zipf 生效。`num_objects` 默认等于 `num_of_req`，最大为 `2**31 - 1`。参数非法时抛出 `ValueError`。
+
+请求由 libCacheSim 的原生生成器产生：在 Zipf 分布下 `start_obj_id` 是最热的对象，且相同的 `seed` 总是回放同一条 trace。未指定 `seed` 时，会从 numpy 的全局随机数生成器中抽取一个，因此 `np.random.seed()` 仍能让 trace 可复现。
 
 !!! note
-    `SyntheticReader` 是纯 Python 实现的 reader（`c_reader = False`）。`process_trace` 仍然可用，但会回退为 Python 循环，而 `TraceAnalyzer` 会直接拒绝它。
+    `process_trace` 完全在 C 中生成并模拟 trace，不会把它 materialize 到内存中，因此能以原生速度运行。迭代、索引和 `obj_ids` 会一次性把对象 id materialize 为一个 numpy 数组。`SyntheticReader` 不是 `c_reader`，因此 `TraceAnalyzer` 会拒绝它。
 
 ### Trace 生成器
 

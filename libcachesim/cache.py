@@ -43,6 +43,7 @@ from .libcachesim_python import (
     pypluginCache_init,
     # Process trace function
     c_process_trace,
+    c_process_synthetic_trace,
 )
 
 # S4FIFO is only compiled in when the package is built with ENABLE_S4FIFO (on by default)
@@ -108,6 +109,12 @@ class CacheBase(ABC):
 
     def process_trace(self, reader: ReaderProtocol, start_req: int = 0, max_req: int = -1) -> tuple[float, float]:
         """Process trace with this cache and return miss ratios"""
+        if hasattr(reader, "_synthetic_spec"):
+            # SyntheticReader: generate and simulate in C without materializing the trace
+            return c_process_synthetic_trace(
+                self._cache, reader._synthetic_spec, reader.obj_size, reader.start_obj_id, reader.time_span,
+                start_req, max_req,
+            )
         if hasattr(reader, "c_reader") and reader.c_reader:
             # C++ reader with _reader attribute
             if hasattr(reader, "_reader"):

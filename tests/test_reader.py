@@ -119,6 +119,63 @@ class TestSyntheticReader:
         with pytest.raises(ValueError):
             SyntheticReader(num_of_req=100, alpha=-1.0)  # Invalid alpha
 
+        with pytest.raises(ValueError):
+            SyntheticReader(num_of_req=100, seed=-1)  # Invalid seed
+
+        with pytest.raises(ValueError):
+            SyntheticReader(num_of_req=100, num_objects=2**31)  # Too many objects
+
+    def test_seed_reproducibility(self):
+        """The same seed gives the same trace, and clone() replays it"""
+        import numpy as np
+
+        a = SyntheticReader(num_of_req=1000, num_objects=100, seed=9)
+        b = SyntheticReader(num_of_req=1000, num_objects=100, seed=9)
+        assert np.array_equal(a.obj_ids, b.obj_ids)
+        assert np.array_equal(a.obj_ids, a.clone().obj_ids)
+
+        # without a seed, np.random.seed() still makes the trace repeatable
+        np.random.seed(5)
+        c = SyntheticReader(num_of_req=1000, num_objects=100)
+        np.random.seed(5)
+        d = SyntheticReader(num_of_req=1000, num_objects=100)
+        assert np.array_equal(c.obj_ids, d.obj_ids)
+        assert np.array_equal(c.obj_ids, c.clone().obj_ids)
+
+    def test_request_fields(self):
+        """Native ids are shifted by start_obj_id and the other fields filled in"""
+        reader = SyntheticReader(
+            num_of_req=10, num_objects=5, obj_size=100, start_obj_id=1000, time_span=100, seed=3
+        )
+        reqs = list(reader)
+        assert all(1000 <= req.obj_id < 1005 for req in reqs)
+        assert all(req.obj_size == 100 for req in reqs)
+        assert [req.clock_time for req in reqs] == list(range(0, 100, 10))
+
+    @pytest.mark.parametrize("dist", ["zipf", "uniform"])
+    def test_process_trace_matches_iteration(self, dist):
+        """process_trace (generated in C) sees exactly the requests that iteration yields"""
+        from libcachesim import LRU
+
+        reader = SyntheticReader(
+            num_of_req=20000, num_objects=2000, obj_size=10, start_obj_id=7, alpha=0.9, dist=dist, seed=3
+        )
+        expected = LRU(2000)
+        n_hit = sum(expected.get(req) for req in reader)
+        miss_ratio, _ = LRU(2000).process_trace(reader)
+        assert miss_ratio == 1 - n_hit / 20000
+
+    def test_process_trace_start_req(self):
+        """process_trace honors start_req and max_req for a SyntheticReader"""
+        from libcachesim import LRU
+
+        reader = SyntheticReader(num_of_req=20000, num_objects=2000, obj_size=10, seed=3)
+        reqs = list(reader)[1234:1234 + 5000]
+        expected = LRU(2000)
+        n_hit = sum(expected.get(req) for req in reqs)
+        miss_ratio, _ = LRU(2000).process_trace(reader, start_req=1234, max_req=5000)
+        assert miss_ratio == 1 - n_hit / 5000
+
 
 class TestTraceReader:
     """Test TraceReader functionality"""

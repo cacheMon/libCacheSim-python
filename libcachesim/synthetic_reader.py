@@ -7,9 +7,13 @@ This module provides functions to generate synthetic traces with different distr
 import numpy as np
 import random
 from collections.abc import Iterator
-from .libcachesim_python import Request, ReqOp
+from .libcachesim_python import Request, ReqOp, c_synthetic_obj_ids
 
 from .protocols import ReaderProtocol
+
+
+# libCacheSim's synthetic traces take at most INT32_MAX distinct objects
+_MAX_SYNTHETIC_OBJECTS = 2**31 - 1
 
 
 class SyntheticReaderSliceIterator:
@@ -71,6 +75,10 @@ class SyntheticReader(ReaderProtocol):
             raise ValueError("alpha must be non-negative")
         if dist not in ["zipf", "uniform"]:
             raise ValueError(f"Unsupported distribution: {dist}")
+        if seed is not None and seed < 0:
+            raise ValueError("seed must be non-negative")
+        if num_objects is not None and not 0 < num_objects <= _MAX_SYNTHETIC_OBJECTS:
+            raise ValueError(f"num_objects must be in [1, {_MAX_SYNTHETIC_OBJECTS}]")
 
         self.num_of_req = num_of_req
         self.obj_size = obj_size
@@ -85,22 +93,23 @@ class SyntheticReader(ReaderProtocol):
         # Set the reader type - this is a Python reader, not C++
         self.c_reader = False
 
-        # Set random seed for reproducibility
-        if seed is not None:
-            np.random.seed(seed)
-            random.seed(seed)
+        # Requests come from libCacheSim's native generator, which replays the
+        # same sequence for the same seed. Without a seed, draw one from numpy's
+        # global RNG so that np.random.seed() still makes the trace repeatable.
+        self._native_seed = seed if seed is not None else int(np.random.randint(0, 2**63, dtype=np.int64))
+        if dist == "zipf":
+            self._synthetic_spec = f"Zipf_{num_of_req}_{self.num_objects}_{float(alpha)!r}_{self._native_seed}"
+        else:
+            self._synthetic_spec = f"Uniform_{num_of_req}_{self.num_objects}_{self._native_seed}"
 
-        # Lazy generation: generate object IDs only when needed
+        # Lazy generation: materialize object IDs only for iteration and random access
         self._obj_ids: np.ndarray | None = None
 
     @property
     def obj_ids(self) -> np.ndarray:
         """Lazy generation of object ID array"""
         if self._obj_ids is None:
-            if self.dist == "zipf":
-                self._obj_ids = _gen_zipf(self.num_objects, self.alpha, self.num_of_req, self.start_obj_id)
-            elif self.dist == "uniform":
-                self._obj_ids = _gen_uniform(self.num_objects, self.num_of_req, self.start_obj_id)
+            self._obj_ids = c_synthetic_obj_ids(self._synthetic_spec) + self.start_obj_id
         return self._obj_ids
 
     def get_num_of_req(self) -> int:
@@ -138,7 +147,7 @@ class SyntheticReader(ReaderProtocol):
             obj_size=self.obj_size,
             time_span=self.time_span,
             start_obj_id=self.start_obj_id,
-            seed=self.seed,
+            seed=self._native_seed,
             alpha=self.alpha,
             dist=self.dist,
             num_objects=self.num_objects,

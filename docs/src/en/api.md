@@ -306,11 +306,16 @@ SyntheticReader(
 ```
 
 `dist` is `"zipf"` or `"uniform"`; `alpha` only applies to Zipf. `num_objects` defaults to
-`num_of_req`. Invalid arguments raise `ValueError`.
+`num_of_req` and is at most `2**31 - 1`. Invalid arguments raise `ValueError`.
+
+Requests come from libCacheSim's native generator: object `start_obj_id` is the most popular under
+Zipf, and the same `seed` always replays the same trace. Without a `seed`, one is drawn from numpy's
+global RNG, so `np.random.seed()` still makes the trace repeatable.
 
 !!! note
-    `SyntheticReader` is a pure-Python reader (`c_reader = False`). `process_trace` still works,
-    but falls back to a Python loop, and `TraceAnalyzer` rejects it outright.
+    `process_trace` generates and simulates the trace entirely in C without materializing it, so it
+    runs at native speed. Iteration, indexing and `obj_ids` materialize the object ids once, as a
+    numpy array. `SyntheticReader` is not a `c_reader`, so `TraceAnalyzer` rejects it.
 
 ### Trace generators
 

@@ -72,6 +72,38 @@ void export_reader(py::module& m) {
       },
       "reader"_a);
 
+  // Object ids of a whole synthetic trace (Uniform_n_m[_seed] or
+  // Zipf_n_m_alpha[_seed]), for SyntheticReader's random access
+  m.def(
+      "c_synthetic_obj_ids",
+      [](const std::string& spec) {
+        reader_t* reader =
+            setup_reader(spec.c_str(), trace_type_e::SYNTHETIC_TRACE, NULL);
+        if (reader == nullptr) {
+          throw std::runtime_error("Failed to create synthetic reader for " +
+                                   spec);
+        }
+        int64_t n = get_num_of_req(reader);
+        py::array_t<int64_t> obj_ids(n);
+        auto out = obj_ids.mutable_unchecked<1>();
+        {
+          py::gil_scoped_release release;
+          request_t* req = new_request();
+          int64_t i = 0;
+          while (i < n && read_one_req(reader, req) == 0) {
+            out(i++) = (int64_t)req->obj_id;
+          }
+          free_request(req);
+          close_reader(reader);
+          if (i != n) {
+            throw std::runtime_error("Synthetic reader ended early for " +
+                                     spec);
+          }
+        }
+        return obj_ids;
+      },
+      "spec"_a);
+
   // Sampler type enumeration
   py::enum_<sampler_type>(m, "SamplerType")
       .value("SPATIAL_SAMPLER", sampler_type::SPATIAL_SAMPLER)
@@ -96,6 +128,7 @@ void export_reader(py::module& m) {
       .value("ORACLE_SYS_TWRNS_TRACE", trace_type_e::ORACLE_SYS_TWRNS_TRACE)
       .value("VALPIN_TRACE", trace_type_e::VALPIN_TRACE)
       .value("UNKNOWN_TRACE", trace_type_e::UNKNOWN_TRACE)
+      .value("SYNTHETIC_TRACE", trace_type_e::SYNTHETIC_TRACE)
       .export_values();
 
   // Trace format enumeration
@@ -103,6 +136,7 @@ void export_reader(py::module& m) {
       .value("BINARY_TRACE_FORMAT", trace_format_e::BINARY_TRACE_FORMAT)
       .value("TXT_TRACE_FORMAT", trace_format_e::TXT_TRACE_FORMAT)
       .value("INVALID_TRACE_FORMAT", trace_format_e::INVALID_TRACE_FORMAT)
+      .value("SYNTHETIC_TRACE_FORMAT", trace_format_e::SYNTHETIC_TRACE_FORMAT)
       .export_values();
 
   py::enum_<read_direction>(m, "ReadDirection")
