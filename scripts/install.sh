@@ -34,35 +34,48 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# For submodule update
-git submodule update --init --recursive
-git submodule update --recursive --remote
-if [ $? -ne 0 ]; then
+# Check out the libCacheSim commit this repo pins. Do not pass --remote: that
+# moves the submodule to upstream's latest commit, so the build would no longer
+# match the version this package was tested against.
+if ! git submodule update --init --recursive; then
   echo "Error: git submodule update failed"
   exit 1
 fi
 
-# Detect Python command
-PYTHON_CMD=""
-if command -v python3 >/dev/null 2>&1; then
-    PYTHON_CMD="python3"
-elif command -v python >/dev/null 2>&1; then
+# Prefer uv: it installs into a virtual environment (.venv, created if needed)
+# instead of the system Python, which recent Homebrew and Debian/Ubuntu Pythons
+# refuse to modify ("externally-managed-environment").
+if command -v uv >/dev/null 2>&1; then
+    if [[ -z "${VIRTUAL_ENV:-}" ]]; then
+        [[ -d .venv ]] || uv venv --seed
+        source .venv/bin/activate
+    fi
     PYTHON_CMD="python"
+    PIP_CMD="uv pip"
 else
-    echo "Error: python is not installed. Please install Python 3 and try again."
-    exit 1
+    # Detect Python command
+    PYTHON_CMD=""
+    if command -v python3 >/dev/null 2>&1; then
+        PYTHON_CMD="python3"
+    elif command -v python >/dev/null 2>&1; then
+        PYTHON_CMD="python"
+    else
+        echo "Error: python is not installed. Please install Python 3 and try again."
+        exit 1
+    fi
+    PIP_CMD="$PYTHON_CMD -m pip"
 fi
 
-echo "Using Python command: $PYTHON_CMD"
+echo "Using Python command: $PYTHON_CMD ($PIP_CMD)"
 $PYTHON_CMD scripts/sync_version.py
-CMAKE_ARGS=$CMAKE_ARGS $PYTHON_CMD -m pip install -e . -vvv
+CMAKE_ARGS=$CMAKE_ARGS $PIP_CMD install -e ".[dev]" -v
 
 # Test that the import works
 echo "Testing import..."
 $PYTHON_CMD -c "import libcachesim"
 
 # Run tests
-$PYTHON_CMD -m pip install pytest
+$PIP_CMD install pytest
 $PYTHON_CMD -m pytest tests
 if [[ "$CMAKE_ARGS" == *"-DENABLE_LRB=ON"* && "$CMAKE_ARGS" == *"-DENABLE_GLCACHE=ON"* && "$CMAKE_ARGS" == *"-DENABLE_3L_CACHE=ON"* ]]; then
     echo "Running tests for optional eviction algos..."

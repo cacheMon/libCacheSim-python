@@ -93,7 +93,7 @@ git submodule update --init --recursive
 pip install .
 ```
 
-`scripts/install.sh` 封装了整个流程——它会更新子模块、以可编辑模式安装本包（`pip install -e .`）、检查导入是否正常，并运行测试套件：
+`scripts/install.sh` 封装了整个流程——它会检出固定版本的子模块、以可编辑模式安装本包及开发工具（`pip install -e ".[dev]"`；若已安装 uv，则通过 uv 安装到 `.venv` 中）、检查导入是否正常，并运行测试套件：
 
 ```bash
 bash scripts/install.sh
@@ -110,7 +110,7 @@ bash scripts/install.sh --all
     bash scripts/install.sh --all
     ```
 
-构建扩展需要支持 C++17 的编译器、CMake ≥ 3.15 以及 Ninja，另外还需要三个在 configure 阶段查找的原生依赖：**pkg-config**、**GLib 2.0** 和 **Zstandard**。这三者都是必需的——`CMakeLists.txt` 中分别以 `find_package(PkgConfig REQUIRED)`、`pkg_check_modules(GLib REQUIRED glib-2.0)` 和 `find_package(ZSTD REQUIRED)` 声明——缺少任意一个都会在编译任何代码之前中断配置，并报出类似 `No package 'glib-2.0' found` 的错误。
+构建扩展需要支持 C++17 的编译器、CMake ≥ 3.15 以及 Ninja，另外还需要三个在 configure 阶段查找的原生依赖：**pkg-config**、**GLib 2.0** 和 **Zstandard**。这三者都是必需的——`CMakeLists.txt` 中分别以 `find_package(PkgConfig REQUIRED)`、`pkg_check_modules(GLib REQUIRED glib-2.0)` 和 `find_package(ZSTD REQUIRED)` 声明——缺少任意一个都会在编译任何代码之前中断配置，并报出类似 `No package 'glib-2.0' found` 的错误。在 macOS 上，内置的 libCacheSim 还需要 **argp**（`argp-standalone`），Linux 上由 glibc 提供；缺少它时配置会报 `Could NOT find argp`。
 
 `scripts/install_deps.sh` 会在 Debian/Ubuntu、CentOS/RHEL 和 macOS 上安装它们，并自动选择对应的包管理器；只有在非 root 身份运行时才会调用 `sudo`：
 
@@ -125,7 +125,7 @@ bash scripts/install_deps.sh
 sudo apt install -y pkg-config libglib2.0-dev libzstd-dev
 
 # macOS
-brew install pkgconf glib zstd
+brew install pkgconf glib zstd argp-standalone
 ```
 
 在 CentOS/RHEL 上建议直接使用脚本：它会从源码构建 Zstandard，因为基础仓库中的版本通常过旧。

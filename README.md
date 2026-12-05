@@ -28,6 +28,13 @@ Binary installers for the latest released version are available at the [Python P
 pip install libcachesim
 ```
 
+We recommend [uv](https://docs.astral.sh/uv/) to manage the environment:
+
+```bash
+uv venv --python 3.12 --seed && source .venv/bin/activate
+uv pip install libcachesim
+```
+
 Visit our [documentation](https://cachemon.github.io/libCacheSim-python/getting_started/quickstart/) to learn more.
 
 ### Installation from sources
