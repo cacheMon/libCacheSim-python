@@ -37,6 +37,7 @@ class CommonCacheParams:
     default_ttl: int
     hashpower: int
     consider_obj_metadata: bool
+    n_total_req: int
 
 class ReaderInitParam:
     ignore_obj_size: bool
@@ -204,6 +205,11 @@ class LRUK(CacheBase):
 class S3FIFO(CacheBase):
     def __init__(
         self, cache_size: int | float, default_ttl: int = 25920000, hashpower: int = 24, consider_obj_metadata: bool = False, small_size_ratio: float = 0.1, ghost_size_ratio: float = 0.9, move_to_main_threshold: int = 2, admissioner: "AdmissionerBase" | None = None, reader: ReaderProtocol | None = None
+    ): ...
+
+class S4FIFO(CacheBase):
+    def __init__(
+        self, cache_size: int | float, default_ttl: int = 25920000, hashpower: int = 24, consider_obj_metadata: bool = False, small_size_ratio: float = 0.1, ghost_size_ratio: float = 0.9, move_to_main_threshold: int = 2, ghost_to_main_threshold: int = 0, small_skip_ratio: float = 0.0, auto_tune: bool = True, feature_collect_reqs: int | float = 0.2, prediction_interval: int = 0, admissioner: "AdmissionerBase" | None = None, reader: ReaderProtocol | None = None
     ): ...
 
 class Sieve(CacheBase):

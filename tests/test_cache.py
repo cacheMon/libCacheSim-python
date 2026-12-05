@@ -19,6 +19,7 @@ from libcachesim import (
     LRUK,
     # Advanced algorithms
     S3FIFO,
+    S4FIFO,
     Sieve,
     LIRS,
     TwoQ,
@@ -84,6 +85,7 @@ class TestCacheBasicFunctionality:
             Random,
             LRUK,
             S3FIFO,
+            S4FIFO,
             Sieve,
             LIRS,
             TwoQ,
@@ -118,7 +120,10 @@ class TestCacheBasicFunctionality:
 
     @pytest.mark.parametrize(
         "cache_class",
-        [LHD, LRU, FIFO, LFU, ARC, Clock, Random, LRUK, S3FIFO, Sieve, LIRS, TwoQ, SLRU, MQ, WTinyLFU, Clock2QPlus],
+        [
+            LHD, LRU, FIFO, LFU, ARC, Clock, Random, LRUK, S3FIFO, S4FIFO,
+            Sieve, LIRS, TwoQ, SLRU, MQ, WTinyLFU, Clock2QPlus,
+        ],
     )
     def test_basic_get_and_insert(self, cache_class):
         """Test basic get and insert operations"""
@@ -163,6 +168,7 @@ class TestCacheBasicFunctionality:
             Random,
             LRUK,
             S3FIFO,
+            S4FIFO,
             Sieve,
             LIRS,
             TwoQ,
@@ -218,6 +224,7 @@ class TestCacheBasicFunctionality:
             Random,
             LRUK,
             S3FIFO,
+            S4FIFO,
             Sieve,
             LIRS,
             TwoQ,
@@ -269,6 +276,7 @@ class TestCacheBasicFunctionality:
             Random,
             LRUK,
             S3FIFO,
+            S4FIFO,
             Sieve,
             LIRS,
             TwoQ,
@@ -373,7 +381,7 @@ class TestCacheWithSyntheticTrace:
         reader = SyntheticReader(num_of_req=1000, obj_size=100, alpha=1.0, dist="zipf", num_objects=100, seed=42)
 
         # Test with different cache algorithms
-        cache_algorithms = [LRU, FIFO, LFU, S3FIFO, Sieve]
+        cache_algorithms = [LRU, FIFO, LFU, S3FIFO, S4FIFO, Sieve]
 
         for cache_class in cache_algorithms:
             cache = cache_class(1024)  # 1KB cache
@@ -639,3 +647,37 @@ class TestNewAlgorithmParameters:
         cache = Clock2QPlus(1024 * 10)
         miss_ratio, _ = cache.process_trace(reader)
         assert 0.0 <= miss_ratio <= 1.0
+
+    def test_s4fifo_static_matches_s3fifo(self):
+        """With auto-tune off and the extra knobs at their defaults, S4FIFO is S3FIFO"""
+        reader = SyntheticReader(num_of_req=20000, obj_size=1, alpha=0.9, dist="zipf", num_objects=2000, seed=42)
+        s3_miss_ratio, _ = S3FIFO(200).process_trace(reader)
+        reader.reset()
+        s4_miss_ratio, _ = S4FIFO(200, auto_tune=False).process_trace(reader)
+        assert s4_miss_ratio == s3_miss_ratio
+
+    def test_s4fifo_knobs_change_behavior(self):
+        """ghost_to_main_threshold and small_skip_ratio should be passed through to C"""
+        reader = SyntheticReader(num_of_req=20000, obj_size=1, alpha=0.9, dist="zipf", num_objects=2000, seed=42)
+        default_miss_ratio, _ = S4FIFO(200, auto_tune=False).process_trace(reader)
+        reader.reset()
+        tuned_miss_ratio, _ = S4FIFO(
+            200, auto_tune=False, ghost_to_main_threshold=1, small_skip_ratio=0.2
+        ).process_trace(reader)
+        assert 0.0 <= tuned_miss_ratio <= 1.0
+        assert tuned_miss_ratio != default_miss_ratio
+
+    def test_s4fifo_auto_tune(self):
+        """Auto-tune should run end to end, with the trace length taken from the reader"""
+        reader = SyntheticReader(num_of_req=50000, obj_size=1, alpha=0.9, dist="zipf", num_objects=5000, seed=42)
+        cache = S4FIFO(500, reader=reader, feature_collect_reqs=0.2, prediction_interval=10000)
+        miss_ratio, _ = cache.process_trace(reader)
+        assert 0.0 <= miss_ratio <= 1.0
+
+    def test_common_cache_params_n_total_req(self):
+        """CommonCacheParams should expose n_total_req, defaulting to 0"""
+        from libcachesim import CommonCacheParams
+
+        assert CommonCacheParams(cache_size=1024).n_total_req == 0
+        params = CommonCacheParams(cache_size=1024, n_total_req=1000)
+        assert params.n_total_req == 1000

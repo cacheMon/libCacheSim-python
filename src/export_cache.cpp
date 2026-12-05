@@ -388,22 +388,25 @@ void export_cache(py::module& m) {
              std::unique_ptr<common_cache_params_t, CommonCacheParamsDeleter>>(
       m, "CommonCacheParams")
       .def(py::init([](uint64_t cache_size, uint64_t default_ttl,
-                       int32_t hashpower, bool consider_obj_metadata) {
+                       int32_t hashpower, bool consider_obj_metadata,
+                       int64_t n_total_req) {
              common_cache_params_t* params = new common_cache_params_t();
              params->cache_size = cache_size;
              params->default_ttl = default_ttl;
              params->hashpower = hashpower;
              params->consider_obj_metadata = consider_obj_metadata;
+             params->n_total_req = n_total_req;
              return std::unique_ptr<common_cache_params_t,
                                     CommonCacheParamsDeleter>(params);
            }),
            "cache_size"_a, "default_ttl"_a = 86400 * 300, "hashpower"_a = 24,
-           "consider_obj_metadata"_a = false)
+           "consider_obj_metadata"_a = false, "n_total_req"_a = 0)
       .def_readwrite("cache_size", &common_cache_params_t::cache_size)
       .def_readwrite("default_ttl", &common_cache_params_t::default_ttl)
       .def_readwrite("hashpower", &common_cache_params_t::hashpower)
       .def_readwrite("consider_obj_metadata",
-                     &common_cache_params_t::consider_obj_metadata);
+                     &common_cache_params_t::consider_obj_metadata)
+      .def_readwrite("n_total_req", &common_cache_params_t::n_total_req);
 
   /**
    * @brief Cache object
@@ -528,6 +531,10 @@ void export_cache(py::module& m) {
 
 #ifdef ENABLE_LRB
   make_cache_wrapper<LRB_init>("LRB_init")(m);
+#endif
+
+#ifdef ENABLE_S4FIFO
+  make_cache_wrapper<S4FIFO_init>("S4FIFO_init")(m);
 #endif
 
   // ***********************************************************************

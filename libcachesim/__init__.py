@@ -30,6 +30,7 @@ from .cache import (
     LRUK,
     # Advanced algorithms
     S3FIFO,
+    S4FIFO,
     Sieve,
     LIRS,
     TwoQ,
@@ -100,6 +101,7 @@ __all__ = [
     "LRUK",
     # Advanced cache algorithms
     "S3FIFO",
+    "S4FIFO",
     "Sieve",
     "LIRS",
     "TwoQ",

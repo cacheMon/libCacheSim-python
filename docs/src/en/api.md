@@ -166,6 +166,7 @@ All take the common arguments `cache_size`, `default_ttl=25920000`, `hashpower=2
 | `Clock` | `init_freq=0`, `n_bit_counter=1` |
 | `Random` | — |
 | `S3FIFO` | `small_size_ratio=0.1`, `ghost_size_ratio=0.9`, `move_to_main_threshold=2` |
+| `S4FIFO` | `small_size_ratio=0.1`, `ghost_size_ratio=0.9`, `move_to_main_threshold=2`, `ghost_to_main_threshold=0`, `small_skip_ratio=0.0`, `auto_tune=True`, `feature_collect_reqs=0.2`, `prediction_interval=0` |
 | `Sieve` | — |
 | `LIRS` | — |
 | `TwoQ` | `a_in_size_ratio=0.25`, `a_out_size_ratio=0.5` |
