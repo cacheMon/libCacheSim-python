@@ -48,9 +48,6 @@ filterwarnings = [
   "ignore::pytest.PytestCacheWarning",
 ]
 testpaths = ["tests"]
-markers = [
-  "optional: mark test as optional",
-]
 python_files = ["test.py", "test_*.py", "*_test.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
