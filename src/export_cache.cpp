@@ -71,7 +71,7 @@ typedef struct __attribute__((visibility("hidden"))) pypluginCache_params {
   py::function cache_miss_hook;
   py::function cache_eviction_hook;
   py::function cache_remove_hook;
-  py::function cache_free_hook;
+  py::object cache_free_hook;  ///< optional, None to skip
   std::string cache_name;
 } pypluginCache_params_t;
 
@@ -106,7 +106,7 @@ cache_t* pypluginCache_init(
     const common_cache_params_t ccache_params, std::string cache_name,
     py::function cache_init_hook, py::function cache_hit_hook,
     py::function cache_miss_hook, py::function cache_eviction_hook,
-    py::function cache_remove_hook, py::function cache_free_hook) {
+    py::function cache_remove_hook, py::object cache_free_hook) {
   py::gil_scoped_acquire acquire;
   // Initialize base cache structure with exception safety
   cache_t* cache = nullptr;
@@ -546,7 +546,7 @@ void export_cache(py::module& m) {
   m.def("pypluginCache_init", &pypluginCache_init, "cc_params"_a,
         "cache_name"_a, "cache_init_hook"_a, "cache_hit_hook"_a,
         "cache_miss_hook"_a, "cache_eviction_hook"_a, "cache_remove_hook"_a,
-        "cache_free_hook"_a);
+        "cache_free_hook"_a = py::none());
   // ***********************************************************************
   // ****                                                               ****
   // ****                end functions for python plugin                ****
