@@ -5,7 +5,9 @@ This module provides functions to generate synthetic traces with different distr
 """
 
 import logging
+import math
 import numpy as np
+import operator
 import random
 from collections.abc import Iterator
 from .libcachesim_python import Request, ReqOp
@@ -265,8 +267,22 @@ class PySyntheticReader(ReaderProtocol):
             raise TypeError(f"{type(self).__name__} indices must be integers or slices")
 
 
-# libCacheSim's synthetic traces take at most INT32_MAX distinct objects
-_MAX_SYNTHETIC_OBJECTS = 2**31 - 1
+# Limits of libCacheSim's synthetic trace spec, Uniform_n_m[_seed] or Zipf_n_m_alpha[_seed]
+_MAX_SYNTHETIC_REQUESTS = 2**63 - 1  # n: INT64_MAX
+_MAX_SYNTHETIC_OBJECTS = 2**31 - 1  # m: INT32_MAX
+_MAX_SYNTHETIC_SEED = 2**64 - 1  # seed: UINT64_MAX
+
+
+def _whole_number(name: str, value) -> int:
+    """value as an int, accepting whole-number floats such as 1e6"""
+    if isinstance(value, (float, np.floating)):
+        if not float(value).is_integer():
+            raise ValueError(f"{name} must be a whole number, got {value!r}")
+        return int(value)
+    try:
+        return operator.index(value)
+    except TypeError:
+        raise TypeError(f"{name} must be an integer, got {type(value).__name__}") from None
 
 
 class SyntheticReader(PySyntheticReader):
@@ -298,10 +314,28 @@ class SyntheticReader(PySyntheticReader):
             self._synthetic_spec = None
             return
 
-        if seed is not None and seed < 0:
-            raise ValueError("seed must be non-negative")
-        if num_objects is not None and not 0 < num_objects <= _MAX_SYNTHETIC_OBJECTS:
-            raise ValueError(f"num_objects must be in [1, {_MAX_SYNTHETIC_OBJECTS}]")
+        # These values go into the spec of a libCacheSim synthetic trace, and
+        # setup_reader() calls exit() on a spec it rejects instead of returning an
+        # error, killing the interpreter. So check them against the spec's limits
+        # here, and pass on only ints: a float such as 1e3 would be written as
+        # "1000.0", which the spec rejects.
+        num_of_req = _whole_number("num_of_req", num_of_req)
+        if not 0 < num_of_req <= _MAX_SYNTHETIC_REQUESTS:
+            raise ValueError(f"num_of_req must be in [1, {_MAX_SYNTHETIC_REQUESTS}]")
+        if num_objects is not None:
+            num_objects = _whole_number("num_objects", num_objects)
+            if not 0 < num_objects <= _MAX_SYNTHETIC_OBJECTS:
+                raise ValueError(f"num_objects must be in [1, {_MAX_SYNTHETIC_OBJECTS}]")
+        elif num_of_req > _MAX_SYNTHETIC_OBJECTS:
+            raise ValueError(
+                f"num_objects defaults to num_of_req, which is above {_MAX_SYNTHETIC_OBJECTS}; pass num_objects"
+            )
+        if seed is not None:
+            seed = _whole_number("seed", seed)
+            if not 0 <= seed <= _MAX_SYNTHETIC_SEED:
+                raise ValueError(f"seed must be in [0, {_MAX_SYNTHETIC_SEED}]")
+        if dist == "zipf" and not math.isfinite(alpha):
+            raise ValueError("alpha must be finite")
         # seed=None: validate and set the common attributes without reseeding
         # numpy's and Python's global RNGs as PySyntheticReader does
         super().__init__(num_of_req, obj_size, time_span, start_obj_id, None, alpha, dist, num_objects)
@@ -312,7 +346,9 @@ class SyntheticReader(PySyntheticReader):
         # np.random.seed() still makes the trace repeatable.
         self._native_seed = seed if seed is not None else int(np.random.randint(0, 2**63, dtype=np.int64))
         if dist == "zipf":
-            self._synthetic_spec = f"Zipf_{num_of_req}_{self.num_objects}_{float(alpha)!r}_{self._native_seed}"
+            # abs() turns -0.0, which passes the alpha >= 0 check, into 0.0: the
+            # spec takes no sign
+            self._synthetic_spec = f"Zipf_{num_of_req}_{self.num_objects}_{abs(float(alpha))!r}_{self._native_seed}"
         else:
             self._synthetic_spec = f"Uniform_{num_of_req}_{self.num_objects}_{self._native_seed}"
 

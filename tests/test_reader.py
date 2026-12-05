@@ -5,7 +5,10 @@ This module tests both TraceReader and SyntheticReader functionality.
 """
 
 import pytest
+import subprocess
+import sys
 import tempfile
+import textwrap
 import os
 from libcachesim import TraceReader, SyntheticReader
 from libcachesim.libcachesim_python import TraceType, SamplerType, Request, ReaderInitParam, Sampler
@@ -557,3 +560,71 @@ class TestSyntheticReaderFallback:
         expected = LRU(500).process_trace(reader)
         monkeypatch.setattr(cache, "c_process_synthetic_trace", fail)
         assert LRU(500).process_trace(reader) == expected
+
+
+def _run_isolated(code: str) -> subprocess.CompletedProcess:
+    """Run code in a fresh interpreter, with libcachesim imported as lcs
+
+    libCacheSim's setup_reader() calls exit() on a synthetic trace spec it
+    rejects, so an argument SyntheticReader fails to validate would take the
+    whole pytest run down instead of failing one test.
+    """
+    return subprocess.run(
+        [sys.executable, "-c", "import libcachesim as lcs\n" + textwrap.dedent(code)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+class TestSyntheticReaderValidation:
+    """SyntheticReader raises on what libCacheSim's synthetic trace spec rejects"""
+
+    @pytest.mark.parametrize(
+        "args, error",
+        [
+            ("num_of_req=10_000, num_objects=1000.5", "ValueError"),
+            ("num_of_req=10_000.5", "ValueError"),
+            ("num_of_req='1000'", "TypeError"),
+            ("num_of_req=2**63", "ValueError"),
+            ("num_of_req=2**31", "ValueError"),  # num_objects defaults to num_of_req
+            ("num_of_req=1000, seed=2**64", "ValueError"),
+            ("num_of_req=1000, seed=1.5", "ValueError"),
+            ("num_of_req=1000, alpha=float('nan')", "ValueError"),
+            ("num_of_req=1000, alpha=float('inf')", "ValueError"),
+        ],
+    )
+    def test_invalid_arguments_raise(self, args, error):
+        result = _run_isolated(f"""
+            try:
+                lcs.LRU(100).process_trace(lcs.SyntheticReader({args}), max_req=10)
+            except Exception as e:
+                print(type(e).__name__)
+        """)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == error
+
+    def test_accepted_arguments(self):
+        """Whole-number floats, -0.0 and the limits themselves reach the native generator intact"""
+        result = _run_isolated("""
+            import numpy as np
+
+            for dist in ("zipf", "uniform"):
+                a = lcs.SyntheticReader(num_of_req=1e4, num_objects=1e3, obj_size=1, dist=dist, seed=7.0)
+                b = lcs.SyntheticReader(num_of_req=10_000, num_objects=1_000, obj_size=1, dist=dist, seed=7)
+                assert (len(a), a.num_objects, a.seed) == (10_000, 1_000, 7)
+                assert np.array_equal(a.obj_ids, b.obj_ids)
+                assert lcs.LRU(100).process_trace(a) == lcs.LRU(100).process_trace(b)
+
+            # -0.0 passes the alpha >= 0 check and must behave as 0.0
+            neg_zero = lcs.SyntheticReader(num_of_req=1000, num_objects=100, alpha=-0.0, seed=1)
+            zero = lcs.SyntheticReader(num_of_req=1000, num_objects=100, alpha=0.0, seed=1)
+            assert np.array_equal(neg_zero.obj_ids, zero.obj_ids)
+
+            lcs.SyntheticReader(num_of_req=10, seed=2**64 - 1).obj_ids
+            big = lcs.SyntheticReader(num_of_req=2**31, num_objects=2**31 - 1, seed=1)
+            lcs.LRU(100).process_trace(big, max_req=10)
+            print("ok")
+        """)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "ok"
