@@ -306,7 +306,9 @@ SyntheticReader(
 ```
 
 `dist` is `"zipf"` or `"uniform"`; `alpha` only applies to Zipf. `num_objects` defaults to
-`num_of_req` and is at most `2**31 - 1`. Invalid arguments raise `ValueError`.
+`num_of_req` and is at most `2**31 - 1`, and `seed` is in `[0, 2**64)`. `num_of_req`, `num_objects`
+and `seed` must be whole numbers, though a float such as `1e6` is accepted. Invalid arguments raise
+`ValueError`.
 
 Requests come from libCacheSim's native generator: object `start_obj_id` is the most popular under
 Zipf, and the same `seed` always replays the same trace. Without a `seed`, one is drawn from numpy's

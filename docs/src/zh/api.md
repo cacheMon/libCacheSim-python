@@ -275,7 +275,7 @@ SyntheticReader(
 )
 ```
 
-`dist` 取 `"zipf"` 或 `"uniform"`；`alpha` 仅对 Zipf 生效。`num_objects` 默认等于 `num_of_req`，最大为 `2**31 - 1`。参数非法时抛出 `ValueError`。
+`dist` 取 `"zipf"` 或 `"uniform"`；`alpha` 仅对 Zipf 生效。`num_objects` 默认等于 `num_of_req`，最大为 `2**31 - 1`；`seed` 的取值范围为 `[0, 2**64)`。`num_of_req`、`num_objects` 和 `seed` 必须是整数，但也接受 `1e6` 这类值为整数的浮点数。参数非法时抛出 `ValueError`。
 
 请求由 libCacheSim 的原生生成器产生：在 Zipf 分布下 `start_obj_id` 是最热的对象，且相同的 `seed` 总是回放同一条 trace。未指定 `seed` 时，会从 numpy 的全局随机数生成器中抽取一个，因此 `np.random.seed()` 仍能让 trace 可复现。
 
