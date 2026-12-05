@@ -20,171 +20,72 @@ libCacheSim is flexible and easy to use with:
 
 ## Installation
 
-### Quick Install
-
-Binary installers for the latest released version are available at the [Python Package Index (PyPI)](https://pypi.org/project/libcachesim).
-
 ```bash
 pip install libcachesim
 ```
 
-We recommend [uv](https://docs.astral.sh/uv/) to create and manage the environment:
+We recommend [uv](https://docs.astral.sh/uv/) to manage the environment:
 
 ```bash
-uv venv --python 3.12 --seed
-source .venv/bin/activate
+uv venv --python 3.12 --seed && source .venv/bin/activate
 uv pip install libcachesim
 ```
 
-Visit our [documentation](https://cachemon.github.io/libCacheSim-python/getting_started/installation/) to learn more.
-
-### Installation from sources
-
-If there are no wheels suitable for your environment, consider building from source. First install the native dependencies:
+To build from source (e.g., when no wheel fits your platform), install the native dependencies with `bash scripts/install_deps.sh` and then:
 
 ```bash
-# macOS
-brew install pkgconf glib zstd argp-standalone
-
-# Debian/Ubuntu
-sudo apt install -y pkg-config libglib2.0-dev libzstd-dev
-
-# Or let the script pick the package manager (also covers CentOS/RHEL)
-bash scripts/install_deps.sh
-```
-
-Then build in editable mode with the development tools:
-
-```bash
-git clone --recursive https://github.com/cacheMon/libCacheSim-python.git
-cd libCacheSim-python
-uv venv --python 3.12 --seed
-source .venv/bin/activate
+git clone --recursive https://github.com/cacheMon/libCacheSim-python.git && cd libCacheSim-python
 uv pip install -e ".[dev]"
-```
-
-Run all tests to ensure the package works.
-
-```bash
 python -m pytest tests/
 ```
 
-`bash scripts/install.sh` runs the same steps (using uv when it is installed) and then the tests.
+See the [installation guide](https://cachemon.github.io/libCacheSim-python/getting_started/installation/) for per-platform dependencies and optional algorithms.
 
 ## Quick Start
-
-### Cache Simulation
-
-With libcachesim installed, you can start cache simulation for some eviction algorithm and cache traces:
 
 ```python
 import libcachesim as lcs
 
-# Step 1: Open a trace hosted on S3 (find more via https://github.com/cacheMon/cache_dataset)
-URI = "s3://cache-datasets/cache_dataset_oracleGeneral/2007_msr/msr_hm_0.oracleGeneral.zst"
+# Open a trace hosted on S3 (more at https://github.com/cacheMon/cache_dataset)
 reader = lcs.TraceReader(
-    trace = URI,
-    trace_type = lcs.TraceType.ORACLE_GENERAL_TRACE,
-    reader_init_params = lcs.ReaderInitParam(ignore_obj_size=False)
+    trace="s3://cache-datasets/cache_dataset_oracleGeneral/2007_msr/msr_hm_0.oracleGeneral.zst",
+    trace_type=lcs.TraceType.ORACLE_GENERAL_TRACE,
+    reader_init_params=lcs.ReaderInitParam(ignore_obj_size=False),
 )
 
-# Step 2: Initialize cache
-# Note: cache_size as float (0.1) means 10% of the reader's total working set size in bytes.
-# To specify an absolute size, pass an integer (e.g., 1024*1024 for 1MB).
-cache = lcs.S3FIFO(
-    cache_size=0.1,  # 0.1 = 10% of trace's working set size (requires reader parameter)
-    # Cache specific parameters
-    small_size_ratio=0.2,
-    ghost_size_ratio=0.8,
-    move_to_main_threshold=2,
-    reader=reader,  # Required when cache_size is a float ratio
-)
+# A float cache_size is a fraction of the trace's working set size and needs the reader
+cache = lcs.S3FIFO(cache_size=0.1, reader=reader)
 
-# Step 3: Process entire trace efficiently (C++ backend)
-req_miss_ratio, byte_miss_ratio = cache.process_trace(reader)
-print(f"Request miss ratio: {req_miss_ratio:.4f}, Byte miss ratio: {byte_miss_ratio:.4f}")
-
-# Step 3.1: Process the first 1000 requests
-# Note: cache_size as float means a ratio of the working set size (requires reader parameter)
-cache = lcs.S3FIFO(
-    cache_size=0.1,  # 10% of trace's working set size
-    # Cache specific parameters
-    small_size_ratio=0.2,
-    ghost_size_ratio=0.8,
-    move_to_main_threshold=2,
-    reader=reader,  # Required when cache_size is a float ratio
-)
-req_miss_ratio, byte_miss_ratio = cache.process_trace(reader, start_req=0, max_req=1000)
+req_miss_ratio, byte_miss_ratio = cache.process_trace(reader)  # runs in C++
 print(f"Request miss ratio: {req_miss_ratio:.4f}, Byte miss ratio: {byte_miss_ratio:.4f}")
 ```
 
-## Plugin System
+## Plugin Caches
 
-libCacheSim allows you to develop your own cache eviction algorithms and test them via the plugin system without any C/C++ compilation required.
-
-### Plugin Cache Overview
-
-The `PluginCache` allows you to define custom caching behavior through Python callback functions. You need to implement these callback functions:
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `init_hook` | `(common_cache_params: CommonCacheParams) -> Any` | Initialize your data structure |
-| `hit_hook` | `(data: Any, request: Request) -> None` | Handle cache hits |
-| `miss_hook` | `(data: Any, request: Request) -> None` | Handle cache misses |
-| `eviction_hook` | `(data: Any, request: Request) -> int` | Return object ID to evict |
-| `remove_hook` | `(data: Any, obj_id: int) -> None` | Clean up when object removed |
-| `free_hook` | `(data: Any) -> None` | [Optional] Final cleanup |
-
-### Example: Implementing LRU via Plugin System
+Prototype your own eviction algorithm in Python, without compiling anything, by supplying callbacks:
 
 ```python
 from collections import OrderedDict
-from typing import Any
+import libcachesim as lcs
 
-from libcachesim import PluginCache, LRU, CommonCacheParams, Request, SyntheticReader
-
-def init_hook(_: CommonCacheParams) -> Any:
-    return OrderedDict()
-
-def hit_hook(data: Any, req: Request) -> None:
-    data.move_to_end(req.obj_id, last=True)
-
-def miss_hook(data: Any, req: Request) -> None:
-    data.__setitem__(req.obj_id, req.obj_size)
-
-def eviction_hook(data: Any, _: Request) -> int:
-    return data.popitem(last=False)[0]
-
-def remove_hook(data: Any, obj_id: int) -> None:
-    data.pop(obj_id, None)
-
-def free_hook(data: Any) -> None:
-    data.clear()
-
-plugin_lru_cache = PluginCache(
+lru = lcs.PluginCache(
     cache_size=128,
-    cache_init_hook=init_hook,
-    cache_hit_hook=hit_hook,
-    cache_miss_hook=miss_hook,
-    cache_eviction_hook=eviction_hook,
-    cache_remove_hook=remove_hook,
-    cache_free_hook=free_hook,
-    cache_name="Plugin_LRU",
+    cache_init_hook=lambda params: OrderedDict(),
+    cache_hit_hook=lambda data, req: data.move_to_end(req.obj_id),
+    cache_miss_hook=lambda data, req: data.__setitem__(req.obj_id, req.obj_size),
+    cache_eviction_hook=lambda data, req: data.popitem(last=False)[0],  # id to evict
+    cache_remove_hook=lambda data, obj_id: data.pop(obj_id, None),
+    cache_name="PluginLRU",
 )
-
-reader = SyntheticReader(
-    num_objects=1000, num_of_req=10000, obj_size=1, alpha=1.0, dist="zipf"
-)
-req_miss_ratio, byte_miss_ratio = plugin_lru_cache.process_trace(reader)
+reader = lcs.SyntheticReader(num_of_req=10_000, num_objects=1_000, obj_size=1, alpha=1.0)
+print(lru.process_trace(reader))
 ```
 
-By defining custom hook functions for cache initialization, hit, miss, eviction, removal, and cleanup, users can easily prototype and test their own cache eviction algorithms.
+## Learn More
 
-### Getting Help
-
-- Check [project documentation](https://docs.libcachesim.com/python) for detailed guides
-- Open issues on [GitHub](https://github.com/cacheMon/libCacheSim-python/issues/new/choose)
-- Review [examples](/examples) in the main repository
+- [Documentation](https://cachemon.github.io/libCacheSim-python/): simulation, [plugins](https://cachemon.github.io/libCacheSim-python/examples/plugins/), readers and trace analysis
+- [Examples](examples/)
+- [Open an issue](https://github.com/cacheMon/libCacheSim-python/issues/new/choose)
 
 ---
 ## Reference
