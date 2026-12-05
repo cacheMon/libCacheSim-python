@@ -107,8 +107,9 @@ git submodule update --init --recursive
 pip install .
 ```
 
-`scripts/install.sh` wraps the whole flow — it updates the submodule, installs the package in
-editable mode (`pip install -e .`), checks that the import works, and runs the test suite:
+`scripts/install.sh` wraps the whole flow — it checks out the pinned submodule, installs the
+package in editable mode with the development tools (`pip install -e ".[dev]"`, through uv into
+`.venv` when uv is installed), checks that the import works, and runs the test suite:
 
 ```bash
 bash scripts/install.sh
@@ -132,7 +133,9 @@ dependencies that CMake looks for at configure time: **pkg-config**, **GLib 2.0*
 **Zstandard**. All three are mandatory — `CMakeLists.txt` declares them with
 `find_package(PkgConfig REQUIRED)`, `pkg_check_modules(GLib REQUIRED glib-2.0)` and
 `find_package(ZSTD REQUIRED)` — and a missing one aborts configuration before any code is
-compiled, with an error such as `No package 'glib-2.0' found`.
+compiled, with an error such as `No package 'glib-2.0' found`. On macOS the bundled libCacheSim
+also needs **argp** (`argp-standalone`), which glibc provides on Linux; without it configuration
+fails with `Could NOT find argp`.
 
 `scripts/install_deps.sh` installs them on Debian/Ubuntu, CentOS/RHEL and macOS, picking the
 package manager to use automatically. It calls `sudo` only when not already running as root:
@@ -148,7 +151,7 @@ Or, on Debian/Ubuntu or macOS, install just the three by hand:
 sudo apt install -y pkg-config libglib2.0-dev libzstd-dev
 
 # macOS
-brew install pkgconf glib zstd
+brew install pkgconf glib zstd argp-standalone
 ```
 
 On CentOS/RHEL prefer the script: it builds Zstandard from source, because the version in the

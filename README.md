@@ -28,16 +28,39 @@ Binary installers for the latest released version are available at the [Python P
 pip install libcachesim
 ```
 
-Visit our [documentation](https://cachemon.github.io/libCacheSim-python/getting_started/quickstart/) to learn more.
+We recommend [uv](https://docs.astral.sh/uv/) to create and manage the environment:
+
+```bash
+uv venv --python 3.12 --seed
+source .venv/bin/activate
+uv pip install libcachesim
+```
+
+Visit our [documentation](https://cachemon.github.io/libCacheSim-python/getting_started/installation/) to learn more.
 
 ### Installation from sources
 
-If there are no wheels suitable for your environment, consider building from source.
+If there are no wheels suitable for your environment, consider building from source. First install the native dependencies:
 
 ```bash
-git clone https://github.com/cacheMon/libCacheSim-python.git
+# macOS
+brew install pkgconf glib zstd argp-standalone
+
+# Debian/Ubuntu
+sudo apt install -y pkg-config libglib2.0-dev libzstd-dev
+
+# Or let the script pick the package manager (also covers CentOS/RHEL)
+bash scripts/install_deps.sh
+```
+
+Then build in editable mode with the development tools:
+
+```bash
+git clone --recursive https://github.com/cacheMon/libCacheSim-python.git
 cd libCacheSim-python
-bash scripts/install.sh
+uv venv --python 3.12 --seed
+source .venv/bin/activate
+uv pip install -e ".[dev]"
 ```
 
 Run all tests to ensure the package works.
@@ -45,6 +68,8 @@ Run all tests to ensure the package works.
 ```bash
 python -m pytest tests/
 ```
+
+`bash scripts/install.sh` runs the same steps (using uv when it is installed) and then the tests.
 
 ## Quick Start
 
