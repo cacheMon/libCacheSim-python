@@ -174,7 +174,7 @@ All take the common arguments `cache_size`, `default_ttl=25920000`, `hashpower=2
 | `WTinyLFU` | `main_cache="SLRU"`, `window_size=0.01` |
 | `LeCaR` | `update_weight=True`, `lru_weight=0.5` |
 | `LFUDA` | — |
-| `ClockPro` | `init_ref=0`, `init_ratio_cold=0.5` |
+| `ClockPro` | `init_ref=0`, `init_ratio_cold=1.0` |
 | `Cacheus` | — |
 | `Belady` | — |
 | `BeladySize` | `n_samples=128` |

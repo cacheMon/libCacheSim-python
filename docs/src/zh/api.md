@@ -158,7 +158,7 @@ process_trace(reader: ReaderProtocol, start_req: int = 0, max_req: int = -1) -> 
 | `WTinyLFU` | `main_cache="SLRU"`、`window_size=0.01` |
 | `LeCaR` | `update_weight=True`、`lru_weight=0.5` |
 | `LFUDA` | — |
-| `ClockPro` | `init_ref=0`、`init_ratio_cold=0.5` |
+| `ClockPro` | `init_ref=0`、`init_ratio_cold=1.0` |
 | `Cacheus` | — |
 | `Belady` | — |
 | `BeladySize` | `n_samples=128` |

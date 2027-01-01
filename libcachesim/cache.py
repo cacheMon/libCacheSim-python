@@ -697,7 +697,7 @@ class ClockPro(CacheBase):
         hashpower: int = 24,
         consider_obj_metadata: bool = False,
         init_ref: int = 0,
-        init_ratio_cold: float = 0.5,
+        init_ratio_cold: float = 1.0,
         admissioner: AdmissionerBase = None,
         reader: ReaderProtocol = None,
     ):

@@ -254,7 +254,7 @@ class LFUDA(CacheBase):
 
 class ClockPro(CacheBase):
     def __init__(
-        self, cache_size: int | float, default_ttl: int = 25920000, hashpower: int = 24, consider_obj_metadata: bool = False, init_ref: int = 0, init_ratio_cold: float = 0.5, admissioner: "AdmissionerBase" | None = None, reader: ReaderProtocol | None = None
+        self, cache_size: int | float, default_ttl: int = 25920000, hashpower: int = 24, consider_obj_metadata: bool = False, init_ref: int = 0, init_ratio_cold: float = 1.0, admissioner: "AdmissionerBase" | None = None, reader: ReaderProtocol | None = None
     ): ...
 
 class Clock2QPlus(CacheBase):
