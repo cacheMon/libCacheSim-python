@@ -237,7 +237,7 @@ print(cache.process_trace(reader))
 **CLOCK-Pro** 用 CLOCK 指针近似 `LIRS`，同时追踪热页和冷页，并为最近被淘汰的冷页设置一个试用期。
 
 - `init_ref: int` —— 新准入对象的初始引用计数（默认：`0`）
-- `init_ratio_cold: float` —— 缓存中初始被划为冷页的比例（默认：`0.5`）
+- `init_ratio_cold: float` —— 缓存中初始被划为冷页的比例（默认：`1.0`）
 
 ### Clock2QPlus
 **Clock-2Q+** 是 2Q 的变体，在 Clock 主缓存前面放置一个小的 FIFO 试用队列。幽灵队列记录最近被淘汰的对象标识，自适应的关联窗口（correlation window）则用于调节对象需要在 FIFO 队列中存活多久才值得晋升。

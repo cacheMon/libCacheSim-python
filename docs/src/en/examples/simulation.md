@@ -244,7 +244,7 @@ print(cache.process_trace(reader))
 **CLOCK-Pro** approximates `LIRS` using CLOCK hands, tracking hot and cold pages plus a test period for recently evicted cold pages.
 
 - `init_ref: int` - Initial reference count given to newly admitted objects (default: `0`)
-- `init_ratio_cold: float` - Initial fraction of the cache designated as cold (default: `0.5`)
+- `init_ratio_cold: float` - Initial fraction of the cache designated as cold (default: `1.0`)
 
 ### Clock2QPlus
 **Clock-2Q+** is a 2Q variant that puts a small FIFO probationary queue in front of a Clock main cache. A ghost queue tracks recently evicted identifiers, and an adaptive correlation window tunes how long an object must survive the FIFO queue before it is considered worth promoting.
